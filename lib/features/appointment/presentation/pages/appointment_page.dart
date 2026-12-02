@@ -126,58 +126,70 @@ class _AppointmentPageState extends State<AppointmentPage> {
               color: const Color(0xFF1E3A8A),
               // Conditional UI based on appointment data availability
               child: appointmentProvider.appointmentList.isEmpty
-                  ? Center(
-                      // Show loading indicator or empty state message
-                      child: !appointmentProvider.isLoading
-                          ? Column(
-                              // Empty state - no appointments for selected date
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.event_busy,
-                                  size: 64,
-                                  color: Colors.grey.shade400,
-                                ),
-                                const SizedBox(height: 16),
-                                Text(
-                                  'No appointments found',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    color: Colors.grey.shade600,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                // Button to add a new appointment
-                                TextButton.icon(
-                                  onPressed: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) =>
-                                            AppointmentSchedulerPage(
-                                          onAppointmentAdded: () {
-                                            Provider.of<AppointmentProviderGlobal>(
-                                                    context,
-                                                    listen: false)
-                                                .fetchAppointments();
-                                          },
-                                        ),
+                  ? SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      child: SizedBox(
+                        height: MediaQuery.of(context).size.height * 0.7,
+                        child: Center(
+                          // Show loading indicator or empty state message
+                          child: !appointmentProvider.isLoading
+                              ? Column(
+                                  // Empty state - no appointments for selected date
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      appointmentProvider.errorMessage == null
+                                          ? Icons.event_busy
+                                          : Icons.cloud_off,
+                                      size: 64,
+                                      color: Colors.grey.shade400,
+                                    ),
+                                    const SizedBox(height: 16),
+                                    Text(
+                                      appointmentProvider.errorMessage == null
+                                          ? 'No appointments found'
+                                          : 'Unable to load appointments. Pull down to retry.',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: 18,
+                                        color: Colors.grey.shade600,
+                                        fontWeight: FontWeight.w500,
                                       ),
-                                    );
-                                  },
-                                  icon: const Icon(Icons.add),
-                                  label: const Text('Add Appointment'),
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: const Color(0xFF1E3A8A),
-                                  ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    // Button to add a new appointment
+                                    TextButton.icon(
+                                      onPressed: () {
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (context) =>
+                                                AppointmentSchedulerPage(
+                                              onAppointmentAdded: () {
+                                                Provider.of<AppointmentProviderGlobal>(
+                                                        context,
+                                                        listen: false)
+                                                    .fetchAppointments();
+                                              },
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                      icon: const Icon(Icons.add),
+                                      label: const Text('Add Appointment'),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor:
+                                            const Color(0xFF1E3A8A),
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : const CircularProgressIndicator(
+                                  // Loading indicator while fetching data
+                                  color: Color(0xFF1E3A8A),
                                 ),
-                              ],
-                            )
-                          : const CircularProgressIndicator(
-                              // Loading indicator while fetching data
-                              color: Color(0xFF1E3A8A),
-                            ),
+                        ),
+                      ),
                     )
                   : ListView.builder(
                       // List of appointments with proper padding
@@ -187,6 +199,7 @@ class _AppointmentPageState extends State<AppointmentPage> {
                       itemBuilder: (context, index) {
                         final appointment =
                             appointmentProvider.appointmentList[index];
+                        final patientName = appointment.patientName.trim();
                         // Appointment card widget
                         return Container(
                           margin: const EdgeInsets.only(bottom: 12),
@@ -256,9 +269,11 @@ class _AppointmentPageState extends State<AppointmentPage> {
                                                       .withValues(alpha: 0.2),
                                               radius: 24,
                                               child: Text(
-                                                appointment.patientName
-                                                    .substring(0, 1)
-                                                    .toUpperCase(),
+                                                patientName.isEmpty
+                                                    ? '?'
+                                                    : patientName
+                                                        .substring(0, 1)
+                                                        .toUpperCase(),
                                                 style: const TextStyle(
                                                   fontSize: 20,
                                                   fontWeight: FontWeight.bold,
@@ -275,6 +290,9 @@ class _AppointmentPageState extends State<AppointmentPage> {
                                                   // Patient name display
                                                   Text(
                                                     appointment.patientName,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
                                                     style: const TextStyle(
                                                       fontSize: 18,
                                                       fontWeight:

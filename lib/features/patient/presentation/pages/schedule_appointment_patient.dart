@@ -2,13 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:management_cabinet_medical_mobile/features/patient/domain/entities/patient.dart';
 import 'package:management_cabinet_medical_mobile/features/appointment/presentation/providers/appointment_provider.dart';
-import 'package:management_cabinet_medical_mobile/features/waiting_room/domain/entities/waiting_room_patient.dart';
-import 'package:management_cabinet_medical_mobile/features/waiting_room/presentation/providers/waiting_room_provider.dart';
 import 'package:management_cabinet_medical_mobile/features/auth/presentation/providers/auth_provider.dart';
 
 // Function to create a modified version of addAppointment that includes patient data
-void schedulePatientAppointment(
-    BuildContext context, PatientEntity patientData, VoidCallback fetchData) {
+Future<void> schedulePatientAppointment(BuildContext context,
+    PatientEntity patientData, VoidCallback fetchData) async {
   // Get patient data
   final String patientName = '${patientData.name} ${patientData.prenom}';
 
@@ -52,7 +50,7 @@ void schedulePatientAppointment(
   }
 
   // Show the appointment creation dialog
-  showDialog(
+  await showDialog(
     context: context,
     builder: (context) {
       return AlertDialog(
@@ -222,10 +220,6 @@ void schedulePatientAppointment(
                   final appointmentProvider =
                       Provider.of<AppointmentProviderGlobal>(context,
                           listen: false);
-                  final waitingRoomProvider =
-                      Provider.of<WaitingRoomProviderGlobal>(context,
-                          listen: false);
-
                   final userId = authProvider.user?.uid;
                   if (userId == null) {
                     throw Exception("User not authenticated");
@@ -243,20 +237,6 @@ void schedulePatientAppointment(
 
                   if (!appointmentSuccess) {
                     throw Exception("Failed to add appointment");
-                  }
-
-                  // Add to waiting room using provider
-                  final waitingRoomSuccess =
-                      await waitingRoomProvider.addPatient(
-                    userId: userId,
-                    name: patientNameController.text.trim(),
-                    time: formattedTime,
-                    date: formattedDate,
-                    status: WaitingRoomStatus.appointments,
-                  );
-
-                  if (!waitingRoomSuccess) {
-                    throw Exception("Failed to add to waiting room");
                   }
 
                   if (!context.mounted) {
@@ -296,4 +276,6 @@ void schedulePatientAppointment(
       );
     },
   );
+  patientNameController.dispose();
+  reasonController.dispose();
 }

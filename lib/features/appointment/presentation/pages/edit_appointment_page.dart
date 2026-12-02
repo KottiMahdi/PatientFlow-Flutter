@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import 'package:management_cabinet_medical_mobile/features/appointment/domain/entities/appointment.dart';
 import 'package:management_cabinet_medical_mobile/features/appointment/presentation/providers/appointment_provider.dart';
+import 'package:management_cabinet_medical_mobile/core/utils/time_utils.dart';
 
 class EditAppointmentPage extends StatefulWidget {
   final String documentId;
@@ -53,35 +54,12 @@ class _EditAppointmentPageState extends State<EditAppointmentPage> {
 
   void _parseExistingDate() {
     try {
-      String dateStr = widget.appointmentEntity.date;
-      if (dateStr.isNotEmpty) {
-        List<String> dateParts = dateStr.split('/');
-        if (dateParts.length == 3) {
-          int day = int.parse(dateParts[0]);
-          int month = int.parse(dateParts[1]);
-          int year = int.parse(dateParts[2]);
-
-          // Validate date components
-          if (day >= 1 &&
-              day <= 31 &&
-              month >= 1 &&
-              month <= 12 &&
-              year >= 1900) {
-            selectedDate = DateTime(year, month, day);
-          } else {
-            debugPrint('Invalid date components: $day/$month/$year');
-            selectedDate = DateTime.now();
-          }
-        } else {
-          debugPrint('Invalid date format: $dateStr');
-          selectedDate = DateTime.now();
-        }
-      } else {
-        selectedDate = DateTime.now();
-      }
+      final date = DateFormat('d/M/yyyy')
+          .parseStrict(widget.appointmentEntity.date.trim());
+      selectedDate = DateUtils.dateOnly(date);
     } catch (e) {
       debugPrint('Error parsing date: $e');
-      selectedDate = DateTime.now();
+      selectedDate = DateUtils.dateOnly(DateTime.now());
     }
   }
 
@@ -106,44 +84,9 @@ class _EditAppointmentPageState extends State<EditAppointmentPage> {
   }
 
   TimeOfDay? _parseTimeString(String timeStr) {
-    try {
-      // Remove any extra spaces
-      timeStr = timeStr.trim();
-
-      // Try parsing as 24-hour format first (HH:mm)
-      if (RegExp(r'^\d{1,2}:\d{2}$').hasMatch(timeStr)) {
-        List<String> parts = timeStr.split(':');
-        int hour = int.parse(parts[0]);
-        int minute = int.parse(parts[1]);
-
-        if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
-          return TimeOfDay(hour: hour, minute: minute);
-        }
-      }
-
-      // Try parsing as 12-hour format (HH:mm AM/PM)
-      final format12Hour = DateFormat.jm(); // 12-hour format with AM/PM
-      try {
-        DateTime dateTime = format12Hour.parse(timeStr);
-        return TimeOfDay.fromDateTime(dateTime);
-      } catch (e) {
-        debugPrint('Failed to parse 12-hour format: $e');
-      }
-
-      // Try other common formats
-      final formatHm = DateFormat.Hm(); // 24-hour format HH:mm
-      try {
-        DateTime dateTime = formatHm.parse(timeStr);
-        return TimeOfDay.fromDateTime(dateTime);
-      } catch (e) {
-        debugPrint('Failed to parse Hm format: $e');
-      }
-
-      return null;
-    } catch (e) {
-      debugPrint('Error in _parseTimeString: $e');
-      return null;
-    }
+    final minutes = timeOfDayToMinutes(timeStr);
+    if (minutes == null) return null;
+    return TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60);
   }
 
   @override
@@ -155,12 +98,14 @@ class _EditAppointmentPageState extends State<EditAppointmentPage> {
 
   // Function to show date picker dialog
   void _selectDate(BuildContext context) async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final existingDate = DateUtils.dateOnly(selectedDate ?? today);
+    final maximumDate = today.add(const Duration(days: 365));
     final DateTime? picked = await showDatePicker(
       context: context,
-      initialDate: selectedDate ?? DateTime.now(),
-      firstDate: DateTime.now(), // Prevent selecting past dates
-      lastDate:
-          DateTime.now().add(const Duration(days: 365)), // One year from now
+      initialDate: existingDate,
+      firstDate: existingDate.isBefore(today) ? existingDate : today,
+      lastDate: existingDate.isAfter(maximumDate) ? existingDate : maximumDate,
     );
     if (picked != null && picked != selectedDate) {
       setState(() {
@@ -203,16 +148,15 @@ class _EditAppointmentPageState extends State<EditAppointmentPage> {
       }
 
       // Format date and time strings consistently
-      String dateString =
-          '${selectedDate!.day}/${selectedDate!.month}/${selectedDate!.year}';
-      String timeString = selectedTime!.format(context);
+      final dateString = DateFormat('d/M/yyyy').format(selectedDate!);
+      final timeString = selectedTime!.format(context);
 
       // Get provider reference
       final appointmentProvider =
           Provider.of<AppointmentProviderGlobal>(context, listen: false);
 
       // Use provider to update appointment
-      await appointmentProvider.updateAppointment(
+      final updated = await appointmentProvider.updateAppointment(
         documentId: widget.documentId,
         patientName: _patientNameController.text.trim(),
         date: dateString,
@@ -222,6 +166,9 @@ class _EditAppointmentPageState extends State<EditAppointmentPage> {
         oldDate: widget.appointmentEntity.date,
         userId: widget.appointmentEntity.userId,
       );
+      if (!updated) {
+        throw Exception('Failed to update appointment');
+      }
 
       // Call the callback to refresh appointment list
       widget.onAppointmentUpdated();

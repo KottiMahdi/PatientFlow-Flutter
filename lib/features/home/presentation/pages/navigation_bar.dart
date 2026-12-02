@@ -26,6 +26,7 @@ class _NavigationBarState extends State<AppNavigationBar> {
     final double fontSize = screenWidth > 360 ? 12 : 10;
 
     return MaterialApp(
+      debugShowCheckedModeBanner: false,
       home: Scaffold(
         backgroundColor: Colors.white,
         resizeToAvoidBottomInset:

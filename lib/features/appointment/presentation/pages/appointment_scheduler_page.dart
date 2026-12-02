@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import 'package:management_cabinet_medical_mobile/features/appointment/presentation/providers/appointment_provider.dart';
@@ -32,12 +33,12 @@ class _AppointmentSchedulerPageState extends State<AppointmentSchedulerPage> {
 
   // Function to show date picker dialog
   void _selectDate(BuildContext context) async {
+    final today = DateUtils.dateOnly(DateTime.now());
     final DateTime? picked = await showDatePicker(
       context: context,
-      initialDate: selectedDate ?? DateTime.now(),
-      firstDate: DateTime.now(), // Prevent past dates
-      lastDate:
-          DateTime.now().add(const Duration(days: 365)), // One year in future
+      initialDate: selectedDate ?? today,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 365)),
     );
     if (picked != null) {
       setState(() {
@@ -91,8 +92,7 @@ class _AppointmentSchedulerPageState extends State<AppointmentSchedulerPage> {
       }
 
       // Format date string
-      String dateString =
-          '${selectedDate!.day}/${selectedDate!.month}/${selectedDate!.year}';
+      final dateString = DateFormat('d/M/yyyy').format(selectedDate!);
 
       // Add appointment using provider
       final success = await provider.addAppointment(

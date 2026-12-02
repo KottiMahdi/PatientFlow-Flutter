@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:management_cabinet_medical_mobile/features/appointment/domain/entities/appointment.dart';
 import 'package:management_cabinet_medical_mobile/features/appointment/domain/usecases/get_appointments.dart';
 import 'package:management_cabinet_medical_mobile/features/appointment/domain/usecases/add_appointment.dart';
@@ -22,16 +23,19 @@ class AppointmentProviderGlobal extends ChangeNotifier {
   DateTime _selectedDate = DateTime.now();
   bool _isLoading = false;
   bool _isManualDateSelection = false;
+  String? _errorMessage;
+  int _fetchRequestId = 0;
 
   // Getters
   List<AppointmentEntity> get appointmentList => _appointmentList;
   DateTime get selectedDate => _selectedDate;
   bool get isLoading => _isLoading;
   bool get isManualDateSelection => _isManualDateSelection;
+  String? get errorMessage => _errorMessage;
 
   // Set selected date and notify listeners
   void setSelectedDate(DateTime date, {bool isManual = true}) {
-    _selectedDate = date;
+    _selectedDate = DateUtils.dateOnly(date);
     _isManualDateSelection = isManual;
     notifyListeners();
     fetchAppointments(); // Refresh data with new date
@@ -39,7 +43,7 @@ class AppointmentProviderGlobal extends ChangeNotifier {
 
   // Reset date to today
   void resetToToday() {
-    _selectedDate = DateTime.now();
+    _selectedDate = DateUtils.dateOnly(DateTime.now());
     _isManualDateSelection = false;
     notifyListeners();
     fetchAppointments();
@@ -47,23 +51,39 @@ class AppointmentProviderGlobal extends ChangeNotifier {
 
   // Fetch appointments from Firestore
   Future<void> fetchAppointments() async {
+    final requestId = ++_fetchRequestId;
     _isLoading = true;
+    _errorMessage = null;
     notifyListeners();
 
-    final result = await getAppointmentsUseCase(_selectedDate);
+    try {
+      final result = await getAppointmentsUseCase(_selectedDate);
+      if (requestId != _fetchRequestId) return;
 
-    result.fold(
-      (failure) {
-        debugPrint("Error fetching appointments: ${failure.message}");
+      result.fold(
+        (failure) {
+          debugPrint('Error fetching appointments: ${failure.message}');
+          _appointmentList = [];
+          _errorMessage = failure.message;
+        },
+        (appointments) {
+          _appointmentList = appointments;
+          _errorMessage = null;
+        },
+      );
+    } catch (error, stackTrace) {
+      if (requestId == _fetchRequestId) {
+        debugPrint('Error fetching appointments: $error');
+        debugPrintStack(stackTrace: stackTrace);
         _appointmentList = [];
-      },
-      (appointments) {
-        _appointmentList = appointments;
-      },
-    );
-
-    _isLoading = false;
-    notifyListeners();
+        _errorMessage = error.toString();
+      }
+    } finally {
+      if (requestId == _fetchRequestId) {
+        _isLoading = false;
+        notifyListeners();
+      }
+    }
   }
 
   // Add new appointment
@@ -85,16 +105,24 @@ class AppointmentProviderGlobal extends ChangeNotifier {
 
     final result = await addAppointmentUseCase(appointment);
 
-    return result.fold(
+    final added = result.fold(
       (failure) {
         debugPrint("Error adding appointment: ${failure.message}");
         return false;
       },
-      (success) async {
-        await fetchAppointments();
-        return true;
-      },
+      (success) => success,
     );
+    if (!added) return false;
+    try {
+      final parsedDate = DateFormat('d/M/yyyy').parseStrict(date);
+      _selectedDate = DateUtils.dateOnly(parsedDate);
+      _isManualDateSelection = true;
+    } catch (_) {
+      // Keep the existing selected date if repository data contains a legacy
+      // date format; the fetch will still use the provider date.
+    }
+    await fetchAppointments();
+    return true;
   }
 
   // Update existing appointment
@@ -123,32 +151,39 @@ class AppointmentProviderGlobal extends ChangeNotifier {
       oldDate: oldDate,
     ));
 
-    return result.fold(
+    final updated = result.fold(
       (failure) {
         debugPrint("Error updating appointment: ${failure.message}");
         return false;
       },
-      (success) async {
-        await fetchAppointments();
-        return true;
-      },
+      (success) => success,
     );
+    if (!updated) return false;
+    try {
+      final parsedDate = DateFormat('d/M/yyyy').parseStrict(date);
+      _selectedDate = DateUtils.dateOnly(parsedDate);
+      _isManualDateSelection = true;
+    } catch (_) {
+      // Preserve the current date for legacy date values.
+    }
+    await fetchAppointments();
+    return true;
   }
 
   // Delete appointment
   Future<bool> deleteAppointment(String appointmentId) async {
     final result = await deleteAppointmentUseCase(appointmentId);
 
-    return result.fold(
+    final deleted = result.fold(
       (failure) {
         debugPrint("Error deleting appointment: ${failure.message}");
         return false;
       },
-      (success) async {
-        await fetchAppointments();
-        return true;
-      },
+      (success) => success,
     );
+    if (!deleted) return false;
+    await fetchAppointments();
+    return true;
   }
 
   // For compatibility with old code if needed

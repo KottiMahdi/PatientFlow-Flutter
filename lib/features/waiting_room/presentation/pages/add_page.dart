@@ -9,6 +9,7 @@ Future<void> showAddPatientDialog(BuildContext context) async {
   final formKey = GlobalKey<FormState>();
   final nameController = TextEditingController();
   TimeOfDay selectedTime = TimeOfDay.now();
+  bool isAdding = false;
 
   String formatTimeOfDay(TimeOfDay time) {
     final now = DateTime.now();
@@ -17,7 +18,7 @@ Future<void> showAddPatientDialog(BuildContext context) async {
     return format.format(dt);
   }
 
-  return showDialog(
+  await showDialog(
     context: context,
     builder: (BuildContext context) {
       final authProvider =
@@ -44,6 +45,7 @@ Future<void> showAddPatientDialog(BuildContext context) async {
                   children: [
                     TextFormField(
                       controller: nameController,
+                      enabled: !isAdding,
                       decoration: InputDecoration(
                         labelText: 'Patient Name',
                         border: OutlineInputBorder(
@@ -60,17 +62,19 @@ Future<void> showAddPatientDialog(BuildContext context) async {
                     ),
                     const SizedBox(height: 20),
                     InkWell(
-                      onTap: () async {
-                        final TimeOfDay? picked = await showTimePicker(
-                          context: context,
-                          initialTime: selectedTime,
-                        );
-                        if (picked != null && picked != selectedTime) {
-                          setState(() {
-                            selectedTime = picked;
-                          });
-                        }
-                      },
+                      onTap: isAdding
+                          ? null
+                          : () async {
+                              final TimeOfDay? picked = await showTimePicker(
+                                context: context,
+                                initialTime: selectedTime,
+                              );
+                              if (picked != null && picked != selectedTime) {
+                                setState(() {
+                                  selectedTime = picked;
+                                });
+                              }
+                            },
                       child: Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
@@ -96,47 +100,66 @@ Future<void> showAddPatientDialog(BuildContext context) async {
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed: isAdding ? null : () => Navigator.pop(context),
                 child: const Text('Cancel'),
               ),
               ElevatedButton(
-                onPressed: () async {
-                  if (formKey.currentState!.validate()) {
-                    final userId = authProvider.user?.uid;
-                    if (userId == null) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                            content: Text('Error: User not logged in')),
-                      );
-                      return;
-                    }
+                onPressed: isAdding
+                    ? null
+                    : () async {
+                        if (formKey.currentState!.validate()) {
+                          final userId = authProvider.user?.uid;
+                          if (userId == null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                  content: Text('Error: User not logged in')),
+                            );
+                            return;
+                          }
 
-                    final success = await waitingRoomProvider.addPatient(
-                      userId: userId,
-                      name: nameController.text.trim(),
-                      time: formatTimeOfDay(selectedTime),
-                      date: waitingRoomProvider.formattedDate,
-                      status: WaitingRoomStatus.appointments,
-                    );
+                          setState(() => isAdding = true);
+                          try {
+                            final success =
+                                await waitingRoomProvider.addPatient(
+                              userId: userId,
+                              name: nameController.text.trim(),
+                              time: formatTimeOfDay(selectedTime),
+                              date: waitingRoomProvider.formattedDate,
+                              status: WaitingRoomStatus.appointments,
+                            );
 
-                    if (context.mounted) {
-                      if (success) {
-                        Navigator.pop(context);
-                      } else {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Error adding patient')),
-                        );
-                      }
-                    }
-                  }
-                },
+                            if (context.mounted) {
+                              if (success) {
+                                Navigator.pop(context);
+                              } else {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                      content: Text('Error adding patient')),
+                                );
+                              }
+                            }
+                          } catch (error) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                    content:
+                                        Text('Error adding patient: $error')),
+                              );
+                            }
+                          } finally {
+                            if (context.mounted) {
+                              setState(() => isAdding = false);
+                            }
+                          }
+                        }
+                      },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.blueAccent.shade400,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                child: waitingRoomProvider.isLoading
+                child: isAdding
                     ? const SizedBox(
                         width: 20,
                         height: 20,
@@ -156,4 +179,5 @@ Future<void> showAddPatientDialog(BuildContext context) async {
       );
     },
   );
+  nameController.dispose();
 }

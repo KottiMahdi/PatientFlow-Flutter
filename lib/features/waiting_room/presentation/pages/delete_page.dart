@@ -6,11 +6,11 @@ class DeletePatientService {
   static Future<void> showDeleteConfirmationDialog({
     required BuildContext context,
     required String patientName,
-    required Function() onConfirm,
+    required Future<bool> Function() onConfirm,
   }) async {
     return showDialog(
       context: context,
-      builder: (BuildContext context) {
+      builder: (BuildContext dialogContext) {
         return AlertDialog(
           title: const Text('Delete Patient'),
           content: Text('Are you sure you want to delete $patientName?'),
@@ -21,7 +21,7 @@ class DeletePatientService {
                 style:
                     TextStyle(fontWeight: FontWeight.bold, color: Colors.black),
               ),
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: () => Navigator.of(dialogContext).pop(),
             ),
             TextButton(
               style: TextButton.styleFrom(
@@ -38,9 +38,18 @@ class DeletePatientService {
                 'Delete',
                 style: TextStyle(color: Colors.white),
               ),
-              onPressed: () {
-                onConfirm();
-                Navigator.of(context).pop();
+              onPressed: () async {
+                Navigator.of(dialogContext).pop();
+                final deleted = await onConfirm();
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(deleted
+                        ? '$patientName deleted'
+                        : 'Could not delete $patientName'),
+                    backgroundColor: deleted ? Colors.green : Colors.red,
+                  ),
+                );
               },
             ),
           ],
@@ -53,7 +62,7 @@ class DeletePatientService {
   static Widget buildDeleteButton({
     required BuildContext context,
     required String patientName,
-    required Function() onDelete,
+    required Future<bool> Function() onDelete,
   }) {
     return IconButton(
       icon: const Icon(Icons.delete, color: Colors.red),

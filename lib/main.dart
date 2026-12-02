@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter/foundation.dart';
 
 import 'package:management_cabinet_medical_mobile/features/appointment/presentation/pages/appointment_page.dart';
 import 'package:management_cabinet_medical_mobile/features/auth/presentation/pages/forgot_password_page.dart';
@@ -24,17 +25,37 @@ import 'core/di/injection_container.dart' as di;
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await di.init();
+  try {
+    Firebase.app();
+  } catch (_) {
+    try {
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        await Firebase.initializeApp();
+      } else {
+        await Firebase.initializeApp(
+          options: DefaultFirebaseOptions.currentPlatform,
+        );
+      }
+    } catch (error, stackTrace) {
+      final isAlreadyInitialized = error.toString().contains('duplicate-app') ||
+          error.toString().contains('already exists');
+
+      if (!isAlreadyInitialized) {
+        debugPrint('Firebase initialization failed: $error');
+        debugPrintStack(stackTrace: stackTrace);
+        runApp(const StartupErrorApp(error: 'Firebase initialization failed'));
+        return;
+      }
+    }
+  }
 
   try {
-    // Try to initialize with a specific name
-    await Firebase.initializeApp(
-      name: 'MedicalCabinetApp',
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
-  } catch (e) {
-    // If that fails, get the existing instance
-    Firebase.app('MedicalCabinetApp');
+    await di.init();
+  } catch (error, stackTrace) {
+    debugPrint('Dependency initialization failed: $error');
+    debugPrintStack(stackTrace: stackTrace);
+    runApp(const StartupErrorApp(error: 'Application setup failed'));
+    return;
   }
 
   runApp(MultiProvider(
@@ -60,6 +81,40 @@ Future<void> main() async {
     ],
     child: const MyApp(),
   ));
+}
+
+class StartupErrorApp extends StatelessWidget {
+  final String error;
+
+  const StartupErrorApp({super.key, required this.error});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_outline, size: 48, color: Colors.red),
+                const SizedBox(height: 16),
+                const Text(
+                  'Unable to start PatientFlow',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                Text(error, textAlign: TextAlign.center),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class MyApp extends StatelessWidget {

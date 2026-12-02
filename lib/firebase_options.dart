@@ -52,7 +52,7 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyAPoLuGPprFr-emFSmJP0vsqY55yM2iMyo',
-    appId: '1:672257444728:android:e4224f8e15d9342c3b568d',
+    appId: '1:672257444728:android:bdf3b8f0d8de22c23b568d',
     messagingSenderId: '672257444728',
     projectId: 'cabinetmedicalmobileappx',
     storageBucket: 'cabinetmedicalmobileappx.appspot.com',

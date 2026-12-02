@@ -5,6 +5,7 @@ import 'package:management_cabinet_medical_mobile/features/auth/presentation/pro
 import 'package:management_cabinet_medical_mobile/features/waiting_room/domain/entities/waiting_room_patient.dart';
 import 'package:management_cabinet_medical_mobile/features/waiting_room/presentation/providers/waiting_room_provider.dart';
 import 'package:management_cabinet_medical_mobile/features/waiting_room/presentation/pages/classes/waititng_room_column_classe.dart';
+import 'package:management_cabinet_medical_mobile/features/waiting_room/presentation/pages/add_page.dart';
 
 class WaitingRoomMainPage extends StatefulWidget {
   const WaitingRoomMainPage({super.key});
@@ -15,6 +16,8 @@ class WaitingRoomMainPage extends StatefulWidget {
 
 class WaitingRoomMainPageState extends State<WaitingRoomMainPage> {
   bool _isManualDateSelection = false;
+  bool _initialized = false;
+  String? _initializedUserId;
 
   // Define columnData map
   final Map<WaitingRoomStatus, Map<String, dynamic>> columnData = {
@@ -47,14 +50,27 @@ class WaitingRoomMainPageState extends State<WaitingRoomMainPage> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final authProvider =
-          Provider.of<AuthProviderGlobal>(context, listen: false);
-      if (authProvider.user != null) {
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final authProvider = Provider.of<AuthProviderGlobal>(context);
+    final user = authProvider.user;
+    if (user == null) {
+      _initialized = false;
+      _initializedUserId = null;
+      return;
+    }
+    if (!_initialized || _initializedUserId != user.uid) {
+      _initialized = true;
+      _initializedUserId = user.uid;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
         Provider.of<WaitingRoomProviderGlobal>(context, listen: false)
-            .init(authProvider.user!.uid);
-      }
-    });
+            .init(user.uid);
+      });
+    }
   }
 
   @override
@@ -168,6 +184,38 @@ class WaitingRoomMainPageState extends State<WaitingRoomMainPage> {
             if (waitingRoomProvider.isLoading) {
               return const Center(child: CircularProgressIndicator());
             }
+            if (waitingRoomProvider.errorMessage != null) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.cloud_off, size: 48, color: Colors.grey),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Unable to load the waiting room',
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 12),
+                      TextButton(
+                        onPressed: () {
+                          final userId = Provider.of<AuthProviderGlobal>(
+                                  context,
+                                  listen: false)
+                              .user
+                              ?.uid;
+                          if (userId != null) {
+                            waitingRoomProvider.init(userId);
+                          }
+                        },
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
 
             return SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
@@ -231,6 +279,13 @@ class WaitingRoomMainPageState extends State<WaitingRoomMainPage> {
           },
         ),
       ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => showAddPatientDialog(context),
+        backgroundColor: const Color(0xFF1E3A8A),
+        foregroundColor: Colors.white,
+        tooltip: 'Add patient',
+        child: const Icon(Icons.person_add_alt_1),
+      ),
     );
   }
 
@@ -241,16 +296,40 @@ class WaitingRoomMainPageState extends State<WaitingRoomMainPage> {
       icon: columnData[status]!['icon'] as IconData,
       color: columnData[status]!['color'] as Color,
       patients: patients,
-      onPatientMove: (WaitingRoomPatient patient) {
-        Provider.of<WaitingRoomProviderGlobal>(context, listen: false)
-            .movePatient(patient.id,
-                columnData[status]!['nextStatus'] as WaitingRoomStatus);
+      onPatientMove: (WaitingRoomPatient patient) async {
+        final nextStatus = columnData[status]!['nextStatus'];
+        if (nextStatus is WaitingRoomStatus) {
+          await _movePatient(context, patient, nextStatus);
+        }
       },
-      onPatientDropped: (WaitingRoomPatient patient) {
-        Provider.of<WaitingRoomProviderGlobal>(context, listen: false)
-            .movePatient(patient.id, status);
-      },
+      onPatientDropped: (WaitingRoomPatient patient) =>
+          _movePatient(context, patient, status),
       targetStatus: status,
+    );
+  }
+
+  Future<void> _movePatient(
+    BuildContext context,
+    WaitingRoomPatient patient,
+    WaitingRoomStatus status,
+  ) async {
+    final allowedTransitions = <WaitingRoomStatus, Set<WaitingRoomStatus>>{
+      WaitingRoomStatus.appointments: {WaitingRoomStatus.waiting},
+      WaitingRoomStatus.waiting: {WaitingRoomStatus.inConsultation},
+      WaitingRoomStatus.inConsultation: {WaitingRoomStatus.completed},
+      WaitingRoomStatus.completed: const {},
+    };
+    if (status == patient.status ||
+        !allowedTransitions[patient.status]!.contains(status)) {
+      return;
+    }
+    final provider =
+        Provider.of<WaitingRoomProviderGlobal>(context, listen: false);
+    final moved = await provider.movePatient(patient.id, status);
+    if (!context.mounted || moved) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Could not update the patient status')),
     );
   }
 }

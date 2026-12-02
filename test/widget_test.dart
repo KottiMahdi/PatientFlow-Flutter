@@ -7,47 +7,43 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:provider/provider.dart';
+import 'package:management_cabinet_medical_mobile/features/auth/domain/repositories/auth_repository.dart';
+import 'package:management_cabinet_medical_mobile/features/auth/domain/usecases/delete_account.dart';
+import 'package:management_cabinet_medical_mobile/features/auth/domain/usecases/forgot_password.dart';
+import 'package:management_cabinet_medical_mobile/features/auth/domain/usecases/sign_in_with_email.dart';
+import 'package:management_cabinet_medical_mobile/features/auth/domain/usecases/sign_in_with_google.dart';
+import 'package:management_cabinet_medical_mobile/features/auth/domain/usecases/sign_out.dart';
+import 'package:management_cabinet_medical_mobile/features/auth/domain/usecases/sign_up.dart';
+import 'package:management_cabinet_medical_mobile/features/auth/presentation/pages/login_page.dart';
+import 'package:management_cabinet_medical_mobile/features/auth/presentation/providers/auth_provider.dart';
 
-// Use a lightweight local counter app in tests to avoid initializing Firebase
-class CounterTestApp extends StatefulWidget {
-  const CounterTestApp({super.key});
-  @override
-  State<CounterTestApp> createState() => _CounterTestAppState();
-}
-
-class _CounterTestAppState extends State<CounterTestApp> {
-  int _counter = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      home: Scaffold(
-        body: Center(
-            child: Text('$_counter', style: const TextStyle(fontSize: 24))),
-        floatingActionButton: FloatingActionButton(
-          onPressed: () => setState(() => _counter++),
-          child: const Icon(Icons.add),
-        ),
-      ),
-    );
-  }
-}
+class _MockAuthRepository extends Mock implements AuthRepository {}
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const CounterTestApp());
+  testWidgets('login form validates required fields', (tester) async {
+    final repository = _MockAuthRepository();
+    final provider = AuthProviderGlobal(
+      signInWithEmail: SignInWithEmail(repository),
+      signInWithGoogle: SignInWithGoogle(repository),
+      signUp: SignUp(repository),
+      forgotPassword: ForgotPassword(repository),
+      signOut: SignOut(repository),
+      deleteAccount: DeleteAccount(repository),
+    );
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AuthProviderGlobal>.value(
+        value: provider,
+        child: const MaterialApp(home: MedicalLoginPage()),
+      ),
+    );
+    await tester.ensureVisible(find.text('Log In'));
+    await tester.tap(find.text('Log In'));
     await tester.pump();
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('Please enter your email'), findsOneWidget);
+    expect(find.text('Please enter your password'), findsOneWidget);
   });
 }

@@ -75,7 +75,10 @@ class AppointmentDeleteHandler {
       debugPrint("Starting deletion process for appointment: $appointmentId");
 
       // Perform deletion
-      await appointmentProvider.deleteAppointment(appointmentId);
+      final deleted = await appointmentProvider.deleteAppointment(appointmentId);
+      if (!deleted) {
+        throw Exception('Failed to delete appointment');
+      }
 
       // Close loading dialog using the stored context
       if (loadingDialogContext != null && loadingDialogContext!.mounted) {
